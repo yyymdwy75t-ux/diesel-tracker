@@ -22,6 +22,11 @@ h1{font-size:15px;font-weight:600;color:var(--mut);margin:4px 0 12px;letter-spac
 .seg{display:flex;background:var(--bg);border-radius:10px;padding:2px}
 .seg button{border:0;background:none;color:var(--mut);font:inherit;font-size:14px;padding:6px 12px;border-radius:8px;cursor:pointer}
 .seg button.on{background:var(--card);color:var(--fg);font-weight:600;box-shadow:0 1px 3px rgba(0,0,0,.18)}
+[hidden]{display:none!important}
+.flag{display:block;color:inherit;text-decoration:none}
+.flag small{display:block;color:var(--mut);font-size:12px;letter-spacing:.04em;text-transform:uppercase;margin-bottom:2px}
+.flag .big{font-size:20px;font-weight:700;font-variant-numeric:tabular-nums}
+.flag .adr{color:var(--mut);font-size:14px}
 svg{width:100%;height:auto;display:block;touch-action:pan-y;user-select:none;-webkit-user-select:none;cursor:crosshair}
 summary{cursor:pointer;font-weight:600}
 .grid{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}
@@ -36,10 +41,14 @@ input{width:100%;font:inherit;font-size:16px;padding:8px;border-radius:8px;borde
   <div id="sub" class="sub"></div>
   <div class="row">
     <div class="seg" id="mode"><button data-m="all" class="on">All</button><button data-m="heb">HEB</button></div>
+    <div class="seg" id="stat"><button data-s="med" class="on">Median</button><button data-s="cheap">Cheapest 5</button></div>
+  </div>
+  <div class="row">
     <div class="seg" id="rng"><button data-r="7">1W</button><button data-r="30">1M</button><button data-r="90">3M</button><button data-r="0" class="on">All</button></div>
   </div>
   <svg id="chart" viewBox="0 0 340 190"></svg>
 </section>
+<a id="flag" class="card flag" target="_blank" rel="noopener" hidden></a>
 <details class="card"><summary>Fill-up calculator</summary>
   <div class="grid">
     <div><label for="g">Gallons</label><input id="g" type="number" inputmode="decimal" min="0"></div>
@@ -51,8 +60,10 @@ input{width:100%;font:inherit;font-size:16px;padding:8px;border-radius:8px;borde
 </main>
 <script>
 const $=s=>document.querySelector(s), W=340,H=190,P={l:8,r:8,t:14,b:24};
-let S=[],mode='all',rng=0,idx=null,XS=[];
-const k=()=>mode, DAY=864e5;
+let S=[],mode='all',stat='med',rng=0,idx=null,XS=[],AREA='';
+const k=()=>mode=='heb'?'heb':stat=='cheap'?'cheap':'all', DAY=864e5;
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const WHAT={all:'median of fresh prices',cheap:'avg of cheapest 5 fresh prices',heb:'HEB median'};
 const fmt=d=>d.toLocaleDateString(undefined,{month:'short',day:'numeric'});
 const fmtL=d=>d.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
 
@@ -91,9 +102,26 @@ function draw(){
    +`<text x="${P.l}" y="${H-6}" font-size="10" style="fill:var(--mut)">${fmt(t0)}</text>`
    +`<text x="${W-P.r}" y="${H-6}" font-size="10" text-anchor="end" style="fill:var(--mut)">${fmt(t1)}</text>`;
   const n=key=='heb'?sp.hn:sp.n;
+  const lbl=key=='cheap'?`avg of ${sp.cn} cheapest of ${sp.n}`:n+(key=='heb'?' HEB':'')+' station'+(n==1?'':'s');
   $('#hl').textContent='$'+sp[key].toFixed(3);
-  $('#sub').textContent=fmtL(sp.d)+' · '+n+(key=='heb'?' HEB':'')+' station'+(n==1?'':'s')
+  $('#sub').textContent=fmtL(sp.d)+' · '+lbl
     +(prev?` · ${sp[key]>=prev[key]?'▲':'▼'} $${Math.abs(sp[key]-prev[key]).toFixed(3)}`:'');
+}
+
+// title, the Median/Cheapest 5 toggle and the "where to go" flag follow the current tab
+function chrome(){
+  const key=k();
+  $('#ttl').textContent=`Diesel · ${AREA} · ${WHAT[key]}`;
+  $('#stat').hidden=mode=='heb';           // cheapest-5 makes no sense on ~3 HEB stations
+  const f=$('#flag'), cur=[...S].reverse().find(x=>x.flag);
+  if(mode=='heb'||!cur){f.hidden=true;return}
+  const c=cur.flag, adr=c.addr.replace(/, USA$/,'');
+  f.href='https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(c.name+' '+adr)
+    +(c.pid?'&query_place_id='+encodeURIComponent(c.pid):'');
+  f.innerHTML=`<small>Cheapest fresh price · ${fmt(cur.d)}</small>`
+    +`<div class="big">${esc(c.name)} · $${c.price.toFixed(3)}</div>`
+    +`<div class="adr">${esc(adr)} · Directions ›</div>`;
+  f.hidden=false;
 }
 
 function scrub(e){
@@ -112,8 +140,8 @@ function calc(){
   $('#out').innerHTML=s;}
 
 function seg(id,attr,fn){$(id).addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;
-  $(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x==b));fn(b.dataset[attr]);idx=null;draw();calc()})}
-seg('#mode','m',v=>mode=v);seg('#rng','r',v=>rng=+v);
+  $(id).querySelectorAll('button').forEach(x=>x.classList.toggle('on',x==b));fn(b.dataset[attr]);idx=null;chrome();draw();calc()})}
+seg('#mode','m',v=>mode=v);seg('#stat','s',v=>stat=v);seg('#rng','r',v=>rng=+v);
 const sv=$('#chart');
 sv.addEventListener('pointerdown',e=>{sv.setPointerCapture(e.pointerId);scrub(e)});
 sv.addEventListener('pointermove',e=>{if(e.pointerType=='mouse'||e.buttons)scrub(e)});
@@ -125,8 +153,10 @@ load().then(rows=>{
   rows=rows.filter(r=>r.zip==last.zip&&r.radius_mi==last.radius_mi); // one area only
   const byDay={};rows.forEach(r=>byDay[new Date(r.run_ts).toLocaleDateString('en-CA')]=r);
   S=Object.keys(byDay).sort().map(dk=>{const r=byDay[dk];
-    return{d:new Date(dk+'T12:00:00'),all:+r.fresh_median||null,heb:+r.heb_fresh_median||null,n:+r.fresh_diesel,hn:+r.heb_fresh}});
-  $('#ttl').textContent=`Diesel · ${last.zip} · ${last.radius_mi} mi · median of fresh prices`;
-  draw();calc();
+    return{d:new Date(dk+'T12:00:00'),all:+r.fresh_median||null,heb:+r.heb_fresh_median||null,
+      cheap:+r.cheap5_mean||null,cn:+r.cheap5_n,n:+r.fresh_diesel,hn:+r.heb_fresh,
+      flag:r.cheap_name?{name:r.cheap_name,price:+r.cheap_price,addr:r.cheap_address||'',pid:r.cheap_place_id||''}:null}});
+  AREA=`${last.zip} · ${last.radius_mi} mi`;
+  chrome();draw();calc();
 }).catch(()=>{$('#hl').textContent='—';$('#sub').textContent="Couldn't load data/runs.csv."});
 </script></body></html>
